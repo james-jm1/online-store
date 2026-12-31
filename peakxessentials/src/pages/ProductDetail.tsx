@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ShieldCheck, Star, Truck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import type { Currency } from '../types/product'
-import { products } from '../data/products'
+import { products as demoProducts } from '../data/products'
 import { ProductActionButton } from '../components/ProductActionButton'
 import { ProductCard } from '../components/ProductCard'
+import { getProductBySlug } from '../services/api'
+import { isSupabaseConfigured } from '../lib/supabase'
+import type { Product } from '../types/product'
 
 interface ProductDetailProps {
   currency: Currency
@@ -17,8 +20,34 @@ const formatPrice = (price: number, currency: Currency) =>
   }).format(currency === 'USD' ? price / 130 : price)
 export function ProductDetail({ currency }: ProductDetailProps) {
   const { slug } = useParams()
-  const product = products.find((item) => item.slug === slug)
+  const [remoteResult, setRemoteResult] = useState<{
+    slug: string
+    product: Product
+    related: Product[]
+  } | null>(null)
   const [activeImage, setActiveImage] = useState(0)
+  const localProduct = demoProducts.find((item) => item.slug === slug)
+  const remote = remoteResult?.slug === slug ? remoteResult : null
+  const product = remote?.product ?? localProduct
+  const related =
+    remote?.related ??
+    demoProducts
+      .filter((item) => item.category === localProduct?.category && item.slug !== slug)
+      .slice(0, 3)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !slug) return
+    let active = true
+    void getProductBySlug(slug)
+      .then((result) => {
+        if (!active || !result) return
+        setRemoteResult({ slug, product: result, related: result.relatedProducts })
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [slug])
+  const imageIndex = product?.images[activeImage] ? activeImage : 0
   if (!product)
     return (
       <main className="not-found container">
@@ -34,9 +63,6 @@ export function ProductDetail({ currency }: ProductDetailProps) {
         </Link>
       </main>
     )
-  const related = products
-    .filter((item) => item.category === product.category && item.id !== product.id)
-    .slice(0, 3)
   return (
     <main className="detail-page container">
       <div className="breadcrumbs">
@@ -49,9 +75,9 @@ export function ProductDetail({ currency }: ProductDetailProps) {
       <div className="detail-layout">
         <div className="gallery">
           <div className="gallery-main">
-            <img src={product.images[activeImage] ?? product.images[0]} alt={product.title} />
+            <img src={product.images[imageIndex] ?? product.images[0]} alt={product.title} />
             <span className="gallery-index">
-              0{activeImage + 1} / 0{product.images.length}
+              0{imageIndex + 1} / 0{product.images.length}
             </span>
           </div>
           <div className="gallery-thumbs">
@@ -59,10 +85,10 @@ export function ProductDetail({ currency }: ProductDetailProps) {
               <button
                 type="button"
                 key={image}
-                className={activeImage === index ? 'selected' : ''}
+                className={imageIndex === index ? 'selected' : ''}
                 onClick={() => setActiveImage(index)}
                 aria-label={`Show product image ${index + 1}`}
-                aria-pressed={activeImage === index}
+                aria-pressed={imageIndex === index}
               >
                 <img src={image} alt="" />
               </button>

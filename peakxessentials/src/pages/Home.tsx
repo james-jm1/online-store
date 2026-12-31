@@ -1,15 +1,35 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Currency } from '../types/product'
-import { categories, products } from '../data/products'
+import { categories, products as demoProducts } from '../data/products'
 import { ProductCard } from '../components/ProductCard'
+import { getProducts } from '../services/api'
+import { isSupabaseConfigured } from '../lib/supabase'
+import type { Product } from '../types/product'
+import { subscribeEmail } from '../services/api'
 
 interface HomeProps {
   currency: Currency
 }
 export function Home({ currency }: HomeProps) {
   const [activeCategory, setActiveCategory] = useState('All')
+  const [newsletterEmail, setNewsletterEmail] = useState('')
+  const [newsletterState, setNewsletterState] = useState('')
+  const [newsletterBusy, setNewsletterBusy] = useState(false)
+  const [products, setProducts] = useState<Product[]>(demoProducts)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let active = true
+    void getProducts()
+      .then((items) => {
+        if (active) setProducts(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
   const featured = products.filter((product) => product.featured).slice(0, 4)
   const visible =
     activeCategory === 'All'
@@ -192,15 +212,41 @@ export function Home({ currency }: HomeProps) {
           <em>now and then.</em>
         </h2>
         <p>New finds, thoughtful notes, and the things worth keeping. No noise.</p>
-        <form className="newsletter-form" onSubmit={(event) => event.preventDefault()}>
+        <form
+          className="newsletter-form"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            setNewsletterBusy(true)
+            setNewsletterState('')
+            try {
+              await subscribeEmail(newsletterEmail)
+              setNewsletterState('You’re on the list. Thank you.')
+              setNewsletterEmail('')
+            } catch (caught) {
+              setNewsletterState(
+                caught instanceof Error ? caught.message : 'Could not subscribe right now.',
+              )
+            } finally {
+              setNewsletterBusy(false)
+            }
+          }}
+        >
           <label className="sr-only" htmlFor="newsletter-email">
             Email address
           </label>
-          <input id="newsletter-email" type="email" placeholder="Your email address" />
-          <button type="submit" aria-label="Subscribe">
+          <input
+            id="newsletter-email"
+            type="email"
+            placeholder="Your email address"
+            value={newsletterEmail}
+            onChange={(event) => setNewsletterEmail(event.target.value)}
+            required
+          />
+          <button type="submit" aria-label="Subscribe" disabled={newsletterBusy}>
             <ArrowRight size={18} />
           </button>
         </form>
+        {newsletterState && <small role="status">{newsletterState}</small>}
         <small>By subscribing, you agree to our Privacy Policy.</small>
       </section>
     </main>

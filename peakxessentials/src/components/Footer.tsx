@@ -32,6 +32,7 @@ export function Footer() {
           <div className="footer-links">
             <div>
               <span className="footer-label">EXPLORE</span>
+              <Link to="/journal">Journal</Link>
               {categories.map((category) => (
                 <Link key={category} to={`/category/${category.toLowerCase()}`}>
                   {category}
